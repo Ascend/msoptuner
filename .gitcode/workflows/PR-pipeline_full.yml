@@ -98,8 +98,7 @@ stages:
       associate_pr_comment:
         name: associate_pr_comment
         permissions:
-          pr: write
-          note: write
+          action: read
           repository: read
         select: selected_by_default
         runs-on: [ self-hosted, default, x86, cpu=2 ]
@@ -236,8 +235,6 @@ post:
       permissions:
           repository: read
           action: read
-          pr: write
-          id-token: write
       steps:
         - name: query_pipeline
           id: query_pipeline
