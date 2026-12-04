@@ -21,6 +21,7 @@
 #include <vector>
 #include <algorithm>
 #include <cstdint>
+#include <limits>
 #include "log.h"
 #include "m_t_var.h"
 
@@ -29,21 +30,21 @@
 
 namespace Catlass {
 
-#define ACL_CHECK(status, func)                                                 \
-    do {                                                                        \
-        aclError err = status;                                                  \
-        if (err != ACL_SUCCESS) {                                               \
-            LOGE("%s:%d call " func "failed: %d", __FILE__, __LINE__, err);     \
-        }                                                                       \
+#define ACL_CHECK(status, func) \
+    do { \
+        aclError err = status; \
+        if (err != ACL_SUCCESS) { \
+            LOGE("%s:%d call " func "failed: %d", __FILE__, __LINE__, err); \
+        } \
     } while (0)
 
 // Macro function for unwinding rt errors.
-#define RT_CHECK(status, func)                                                               \
-    do {                                                                                     \
-        rtError_t error = status;                                                            \
-        if (error != RT_ERROR_NONE) {                                                        \
-            LOGE("%s:%d call " func " rtError: %d", __FILE__, __LINE__, error);              \
-        }                                                                                    \
+#define RT_CHECK(status, func) \
+    do { \
+        rtError_t error = status; \
+        if (error != RT_ERROR_NONE) { \
+            LOGE("%s:%d call " func " rtError: %d", __FILE__, __LINE__, error); \
+        } \
     } while (0)
 
 struct DeviceMemoryParam {
@@ -53,19 +54,17 @@ struct DeviceMemoryParam {
 
 class DeviceMemoryManager {
 public:
-    static DeviceMemoryManager& Instance()
-    {
+    static DeviceMemoryManager &Instance() {
         static DeviceMemoryManager t;
         return t;
     }
 
-    DeviceMemoryManager(const DeviceMemoryManager&) = delete;
-    DeviceMemoryManager& operator=(const DeviceMemoryManager&) = delete;
-    DeviceMemoryManager(DeviceMemoryManager&&) = delete;
-    DeviceMemoryManager& operator=(DeviceMemoryManager&&) = delete;
+    DeviceMemoryManager(const DeviceMemoryManager &) = delete;
+    DeviceMemoryManager &operator=(const DeviceMemoryManager &) = delete;
+    DeviceMemoryManager(DeviceMemoryManager &&) = delete;
+    DeviceMemoryManager &operator=(DeviceMemoryManager &&) = delete;
 
-    inline uint64_t GetFftsAddr()
-    {
+    inline uint64_t GetFftsAddr() {
         uint32_t fftsLen{0};
         if (fftsAddr_ == 0) {
             RT_CHECK(rtGetC2cCtrlAddr(&fftsAddr_, &fftsLen), "rtGetC2cCtrlAddr");
@@ -73,8 +72,7 @@ public:
         return fftsAddr_;
     }
 
-    inline bool FreeWorkspace()
-    {
+    inline bool FreeWorkspace() {
         if (Free(workspace_)) {
             workspace_ = nullptr;
             workspaceSize_ = 0;
@@ -83,7 +81,7 @@ public:
         return false;
     }
 
-    bool FillDeviceData(void* dst, size_t size, void* host) const;
+    bool FillDeviceData(void *dst, size_t size, void *host) const;
     aclrtStream Initialize(int32_t deviceId);
     void Finalize();
     bool MallocArguments(std::vector<DeviceMemoryParam> &params);
@@ -97,20 +95,26 @@ private:
         void *buffer{nullptr};
         void *tilingSize{nullptr};
         void *flushBuffer{nullptr};
-        std::vector<void*> cmoBuffers{};
+        std::vector<void *> cmoBuffers{};
         uint64_t cacheSize{};
     };
 
     DeviceMemoryManager() = default;
-    ~DeviceMemoryManager()
-    {
-        Finalize();
+    ~DeviceMemoryManager() { Finalize(); }
+
+    static inline bool TryAlign(uint64_t size, uint64_t &aligned) {
+        constexpr uint64_t ALIGNMENT = 64;
+        uint64_t remainder = size % ALIGNMENT;
+        uint64_t padding = remainder == 0 ? 0 : ALIGNMENT - remainder;
+        if (size > std::numeric_limits<uint64_t>::max() - padding) {
+            return false;
+        }
+        aligned = size + padding;
+        return true;
     }
 
-    inline uint64_t Align(uint64_t size) const { return ((size + 63) / 64) * 64; }
-
-    bool Expand(void** addr, uint64_t &size, uint64_t target);
-    bool Free(void* addr);
+    bool Expand(void **addr, uint64_t &size, uint64_t target);
+    bool Free(void *addr);
 
     void *arg_{nullptr};
     uint64_t argSize_{0};

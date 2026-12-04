@@ -62,20 +62,15 @@ bool DeviceMemoryManager::MallocWorkspace(DeviceMemoryParam &param) {
 bool DeviceMemoryManager::MallocArguments(std::vector<DeviceMemoryParam> &params) {
     std::vector<uint64_t> sizes(params.size());
     uint64_t sum = 0;
-    bool overflow = false;
     constexpr uint64_t MAX_MEMORY_SIZE = 100UL * 1024 * 1024 * 1024;
-    std::transform(params.begin(), params.end(), sizes.begin(), [&](const DeviceMemoryParam &p) {
-        uint64_t size = Align(p.size);
-        if (MAX_MEMORY_SIZE - sum < size) {
-            overflow = true;
-            sum = 0;
+    for (std::size_t i = 0; i < params.size(); ++i) {
+        uint64_t size = 0;
+        if (!TryAlign(params[i].size, size) || size > MAX_MEMORY_SIZE - sum) {
+            LOGE("Kernel arguments size larger than 100GB, cannot malloc device memory");
+            return false;
         }
         sum += size;
-        return size;
-    });
-    if (overflow) {
-        LOGE("Kernel arguments size larger than 100GB, cannot malloc device memory");
-        return false;
+        sizes[i] = size;
     }
     if (!Expand(&arg_, argSize_, sum)) {
         LOGW("Expand device memory for kernel arguments failed");
@@ -130,7 +125,12 @@ void DeviceMemoryManager::Finalize() {
 }
 
 bool DeviceMemoryManager::Expand(void **addr, uint64_t &size, uint64_t target) {
-    target = Align(target);
+    uint64_t alignedTarget = 0;
+    if (!TryAlign(target, alignedTarget)) {
+        LOGE("Device memory size overflows during alignment");
+        return false;
+    }
+    target = alignedTarget;
     if (*addr && size >= target) {
         return true;
     }
